@@ -1,18 +1,16 @@
 const { z } = require('zod');
 
 const serviceCreateSchema = z.object({
-  name: z.string().trim().nonempty('Name is required'),
-  description: z.string().trim().nonempty('Description is required'),
-  environment: z.enum(['Production', 'Staging']),
-  owner: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid owner id')
+  name: z.string().trim().min(1, 'Name is required'),
+  description: z.string().trim().min(1, 'Description is required'),
+  environment: z.enum(['Production', 'Staging'])
 });
 
 const serviceUpdateSchema = z.object({
-  name: z.string().trim().optional(),
-  description: z.string().trim().optional(),
+  name: z.string().trim().min(1).optional(),
+  description: z.string().trim().min(1).optional(),
   environment: z.enum(['Production', 'Staging']).optional(),
-  status: z.enum(['Operational', 'Degraded', 'Major Outage']).optional(),
-  owner: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid owner id').optional()
+  status: z.enum(['Operational', 'Degraded', 'Major Outage']).optional()
 });
 
 module.exports = { serviceCreateSchema, serviceUpdateSchema };

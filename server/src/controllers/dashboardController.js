@@ -2,36 +2,55 @@ const Incident = require('../models/Incident');
 const Service = require('../models/Service');
 
 const dashboardController = {
-  getStats: async (req, res) => {
+  getStats: async (req, res, next) => {
     try {
-      const totalServices = await Service.countDocuments();
-      const operationalServices = await Service.countDocuments({ status: 'Operational' });
-      const operationalPct = totalServices > 0 ? ((operationalServices / totalServices) * 100).toFixed(1) : 100;
+      const [
+        totalServices,
+        operationalServices,
+        degradedServices,
+        majorOutageServices,
+        totalIncidents,
+        activeIncidents,
+        criticalIncidents,
+        resolvedIncidents,
+        avgResult
+      ] = await Promise.all([
+        Service.countDocuments(),
+        Service.countDocuments({ status: 'Operational' }),
+        Service.countDocuments({ status: 'Degraded' }),
+        Service.countDocuments({ status: 'Major Outage' }),
+        Incident.countDocuments(),
+        Incident.countDocuments({ status: { $ne: 'Resolved' } }),
+        Incident.countDocuments({ severity: 'Critical', status: { $ne: 'Resolved' } }),
+        Incident.countDocuments({ status: 'Resolved' }),
+        Incident.aggregate([
+          { $match: { status: 'Resolved', durationMinutes: { $ne: null } } },
+          { $group: { _id: null, avgDuration: { $avg: '$durationMinutes' } } }
+        ])
+      ]);
 
-      const activeIncidents = await Incident.countDocuments({ status: { $ne: 'Resolved' } });
-      const criticalIncidents = await Incident.countDocuments({ severity: 'Critical', status: { $ne: 'Resolved' } });
+      const operationalPct = totalServices > 0
+        ? parseFloat(((operationalServices / totalServices) * 100).toFixed(1))
+        : 100;
 
-      // Average resolution time in minutes
-      const resolvedIncidents = await Incident.find({
-        status: 'Resolved',
-        durationMinutes: { $exists: true, $ne: null }
-      }).select('durationMinutes');
-
-      let avgResolutionTime = 0;
-      if (resolvedIncidents.length > 0) {
-        const total = resolvedIncidents.reduce((sum, inc) => sum + (inc.durationMinutes || 0), 0);
-        avgResolutionTime = Math.round(total / resolvedIncidents.length);
-      }
+      const avgResolutionTime = avgResult.length > 0
+        ? Math.round(avgResult[0].avgDuration)
+        : 0;
 
       res.json({
         totalServices,
-        operationalPct: parseFloat(operationalPct),
+        operationalServices,
+        degradedServices,
+        majorOutageServices,
+        operationalPct,
+        totalIncidents,
         activeIncidents,
         criticalIncidents,
+        resolvedIncidents,
         avgResolutionTime
       });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      next(err);
     }
   }
 };

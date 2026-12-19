@@ -60,13 +60,19 @@ const incidentSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-// Pre-save hook: when incident is resolved, set resolvedAt and durationMinutes
-incidentSchema.pre('save', function(next) {
-  if (this.isModified('status') && this.status === 'Resolved') {
-    if (!this.resolvedAt) {
-      this.resolvedAt = new Date();
+incidentSchema.pre('save', function (next) {
+  if (this.isModified('status')) {
+    if (this.status === 'Resolved') {
+      if (!this.resolvedAt) {
+        this.resolvedAt = new Date();
+      }
+      const startedAt = this.createdAt ? new Date(this.createdAt) : new Date();
+      const diffMs = this.resolvedAt.getTime() - startedAt.getTime();
+      this.durationMinutes = Math.max(1, Math.round(diffMs / 60000));
+    } else {
+      this.resolvedAt = undefined;
+      this.durationMinutes = undefined;
     }
-    // durationMinutes should be set externally or calculated from createdAt to resolvedAt
   }
   next();
 });
