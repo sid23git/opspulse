@@ -195,7 +195,10 @@ Executes **12 Jest + Supertest integration tests** against an isolated `opspulse
 ### Operations Command Center (Dark Mode)
 ![OpsPulse Dashboard](docs/dashboard.png)
 
-### Monitored Services & 30-Day Uptime Bars
+### Service Health & 30-Day Uptime History (Dark Mode)
+![30-Day Uptime Bars](docs/uptime.png)
+
+### Monitored Services Management (Light Mode)
 ![Monitored Services](docs/services.png)
 
 ### Filterable Incidents Log & Timeline
