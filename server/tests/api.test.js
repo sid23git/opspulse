@@ -174,4 +174,71 @@ describe('OpsPulse API Integration Tests', () => {
     const incidentsRes = await request(app).get('/api/incidents');
     expect(incidentsRes.body).toHaveLength(0);
   });
+
+  test('Concurrent Critical + High incidents prioritize Major Outage until Critical is resolved and handle reopen', async () => {
+    const svcRes = await request(app)
+      .post('/api/services')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Checkout Worker',
+        description: 'Async order processing pipeline',
+        environment: 'Production'
+      });
+    const svcId = svcRes.body._id;
+
+    const highRes = await request(app)
+      .post('/api/incidents')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Slow DB Queries',
+        description: 'Elevated read latency on orders collection',
+        service: svcId,
+        severity: 'High'
+      });
+    let svcList = await request(app).get('/api/services');
+    expect(svcList.body.find((s) => s._id === svcId).status).toBe('Degraded');
+
+    const critRes = await request(app)
+      .post('/api/incidents')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Worker Crash Loop',
+        description: 'OOM kills halting all checkout workers',
+        service: svcId,
+        severity: 'Critical'
+      });
+    svcList = await request(app).get('/api/services');
+    expect(svcList.body.find((s) => s._id === svcId).status).toBe('Major Outage');
+
+    await request(app)
+      .post(`/api/incidents/${critRes.body._id}/updates`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'Memory limit increased; workers stable', status: 'Resolved' });
+    svcList = await request(app).get('/api/services');
+    expect(svcList.body.find((s) => s._id === svcId).status).toBe('Degraded');
+
+    await request(app)
+      .post(`/api/incidents/${highRes.body._id}/updates`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'Added missing compound index', status: 'Resolved' });
+    svcList = await request(app).get('/api/services');
+    expect(svcList.body.find((s) => s._id === svcId).status).toBe('Operational');
+
+    const reopenRes = await request(app)
+      .post(`/api/incidents/${critRes.body._id}/updates`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ message: 'Crash loop recurred under load', status: 'Investigating' });
+    expect(reopenRes.status).toBe(200);
+    expect(reopenRes.body.resolvedAt).toBeUndefined();
+    expect(reopenRes.body.durationMinutes).toBeUndefined();
+    svcList = await request(app).get('/api/services');
+    expect(svcList.body.find((s) => s._id === svcId).status).toBe('Major Outage');
+  });
+
+  test('Unknown routes return structured 404 JSON error', async () => {
+    const res = await request(app).get('/api/does-not-exist');
+    expect(res.status).toBe(404);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toBe('Route not found');
+  });
 });
